@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synq-mcp"
+version = "0.1.0"
+description = "Open-source Experience & Relationship Intelligence diagnostic MCP server for Claude and ChatGPT."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+  { name = "SYNQ", email = "hello@app-synq.com" }
+]
+keywords = ["mcp", "claude", "chatgpt", "retention", "network-analysis", "fitness", "hospitality", "analytics"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "mcp>=1.2.0",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
+[project.scripts]
+synq-mcp = "synq_mcp.server:main"
+
+[project.urls]
+Homepage = "https://synq-ei.com"
+Repository = "https://github.com/synq-ei/synq-mcp"
+Issues = "https://github.com/synq-ei/synq-mcp/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"synq_mcp.demo" = ["demo_studio.csv"]
