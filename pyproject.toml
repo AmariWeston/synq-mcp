@@ -37,8 +37,8 @@ synq-mcp = "synq_mcp.server:main"
 
 [project.urls]
 Homepage = "https://synq-ei.com"
-Repository = "https://github.com/synq-ei/synq-mcp"
-Issues = "https://github.com/synq-ei/synq-mcp/issues"
+Repository = "https://github.com/AmariWeston/synq-mcp"
+Issues = "https://github.com/AmariWeston/synq-mcp/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
