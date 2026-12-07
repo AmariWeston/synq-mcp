@@ -36,7 +36,7 @@ dev = [
 synq-mcp = "synq_mcp.server:main"
 
 [project.urls]
-Homepage = "https://synq-ei.com"
+Homepage = "https://synq-ei.com/mcp"
 Repository = "https://github.com/AmariWeston/synq-mcp"
 Issues = "https://github.com/AmariWeston/synq-mcp/issues"
 

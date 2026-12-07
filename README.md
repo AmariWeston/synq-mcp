@@ -78,6 +78,8 @@ Built-in MCP Prompts: `run_case_study_004_diagnosis`, `board_capacity_audit`, `d
 ## Open-Core Boundary (Apache 2.0 vs. Commercial SYNQ)
 
 * **Open-Source (`synq-mcp`, Apache 2.0):** Read-only diagnosis, 2-layer member position engine, structural topology, utilisation & instructor audits, illustrative financial sensitivity, and RCT power sizing.
-* **Commercial SYNQ (FDE Sprints & Pro Licence):**
-  * **Fixed-Fee FDE Sprint (2–4 weeks):** Human-led onboarding redesign, operator floor SOPs, staff-led anchor recovery playbooks, and multi-site financial baselining.
+* **Commercial SYNQ (FDE Sprints & Pro Licence — [synq-ei.com/mcp](https://synq-ei.com/mcp)):**
+  * **Fixed-Fee FDE Sprint (2–4 weeks):** Human-led onboarding redesign, operator floor SOPs, staff-led anchor recovery playbooks, and multi-site financial baselining (50% credited toward Year-1 Pro if activated within 30 days).
   * **SYNQ Pro Licence:** Automated familiarity routing, 7-gate privacy & eligibility release engine, V3 multi-vertical calibration, live bidirectional PMS/dispatch sync, and pre-registered causal experiment attribution.
+
+Ready to turn your local diagnostic into floor SOPs or a controlled multi-site pilot? **[Book a 30-minute Commercial Diagnostic Review →](https://synq-ei.com/mcp#book)**

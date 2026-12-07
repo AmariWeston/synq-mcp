@@ -414,8 +414,9 @@ def size_causal_pilot_from_roster(
         "retention_pilot_power": retention_power,
         "commercial_bridge": {
             "free_oss_scope": "Read-only diagnosis, community position mapping, utilisation audit, and power sizing.",
+            "consultancy_and_booking_url": "https://synq-ei.com/mcp",
             "commercial_next_steps": [
-                "Fixed-Fee FDE Sprint (2-4 weeks): human-led onboarding redesign, floor SOPs, staff-led anchor recovery, and multi-site baseline.",
+                "Fixed-Fee FDE Sprint (2-4 weeks): human-led onboarding redesign, floor SOPs, staff-led anchor recovery, and multi-site baseline (50% credited toward Year-1 Pro within 30 days).",
                 "SYNQ Pro Commercial Licence: automated familiarity routing, 7-gate privacy/eligibility engine, V3 vertical calibration, and pre-registered causal attribution.",
             ],
         },
