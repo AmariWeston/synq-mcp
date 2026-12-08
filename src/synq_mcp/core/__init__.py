@@ -31,6 +31,18 @@ from .loyalty import (
     is_devotee_link,
     is_exclusive_loyalist,
 )
+from .provenance import (
+    AGGREGATOR_ORIGINS,
+    DIRECT_ORIGINS,
+    BookingOrigin,
+    ChannelDisruptionEpisode,
+    ChannelHealthReport,
+    MemberProvenance,
+    SourceTransition,
+    analyze_dataset_provenance,
+    classify_booking_origin,
+    detect_channel_disruptions,
+)
 from .rct_power import RCTPowerCalculator
 from .graph_engine import (
     DEFAULT_GRAPH_PARAMS,
@@ -66,4 +78,14 @@ __all__ = [
     "is_devotee_link",
     "is_exclusive_loyalist",
     "RCTPowerCalculator",
+    "AGGREGATOR_ORIGINS",
+    "DIRECT_ORIGINS",
+    "BookingOrigin",
+    "ChannelDisruptionEpisode",
+    "ChannelHealthReport",
+    "MemberProvenance",
+    "SourceTransition",
+    "analyze_dataset_provenance",
+    "classify_booking_origin",
+    "detect_channel_disruptions",
 ]

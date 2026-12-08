@@ -26,6 +26,9 @@ from synq_mcp import __version__
 from synq_mcp.analytics import (
     analyze_instructor_dependency as _analyze_instructor_dependency,
     audit_capacity_and_onboarding as _audit_capacity_and_onboarding,
+    compare_period_snapshots as _compare_period_snapshots,
+    generate_weekly_operator_brief as _generate_weekly_operator_brief,
+    identify_room_gravity_and_schedule_fixes as _identify_room_gravity_and_schedule_fixes,
     model_growth_without_expansion as _model_growth_without_expansion,
     size_causal_pilot_from_roster as _size_causal_pilot_from_roster,
 )
@@ -42,32 +45,42 @@ from synq_mcp.state.position_projection import (
 
 SERVER_INSTRUCTIONS = """
 You are connected to synq-mcp, SYNQ's open-source Experience & Relationship Intelligence
-diagnostic server.
+operating system for membership and community-based businesses (studios, gyms, private clubs,
+racquet/golf clubs, coworking spaces, wellness venues, cohorts, and recurring hospitality).
 
-Rules when presenting SYNQ diagnostics to operators:
+Rules when presenting SYNQ outputs to operators:
 1. Never invent member names or claim co-attendance proves friendship. Co-attendance is an
    observable proxy for recurring familiarity.
 2. Always distinguish observed diagnostic metrics (utilisation, community positions,
-   instructor dependency) from illustrative modelled revenue scenarios.
-3. Respect honesty guard states (`Insufficient data`, `No verified attendance`, `Dormant`)
-   and `may_claim_relationship_loss=False` flags.
-4. Keep clear separation between what is free & local in `synq-mcp` (read-only diagnosis
-   and pilot sizing) vs commercial SYNQ offerings (FDE onboarding/SOP sprints, automated
-   familiarity routing, 7-gate privacy/eligibility release, and pre-registered causal pilots).
+   host/instructor dependency, period deltas) from illustrative modelled revenue scenarios
+   or verified causal attribution.
+3. Respect honesty guard states (`Insufficient data`, `No verified attendance`, `Dormant`),
+   `may_claim_relationship_loss=False`, `direct_outreach_blocked=True` (third-party aggregators
+   like ClassPass/Wellhub/OTAs), and `AGGREGATOR_CHANNEL_DISRUPTION` alerts.
+4. Keep clear separation between what is free & local in `synq-mcp` (10 tools covering full
+   diagnosis, Room Gravity schedule fixes, capped weekly floor briefs, and period tracking)
+   vs commercial SYNQ offerings (hands-on FDE sprints, live bidirectional PMS automation,
+   real-time forward-roster Familiarity Routing, 7-gate automated dispatch, and RCT pilots).
 """.strip()
 
 METHODOLOGY_RESOURCE = """
-# SYNQ Case Study 004 Diagnostic Methodology
+# SYNQ Case Study 004 Methodology & Free Operator Operating System
 
-## 2-Layer Architecture
+## Universal Membership & Community Architecture (2-Layer Engine)
+Works on any recurring attendance or check-in export (fitness studios, gyms, private clubs,
+padel/tennis/golf clubs, coworking, wellness/recovery, cohorts, hospitality):
+
 - **Layer 1 (Canonical Orthogonal Member State):**
-  Computes four independent dimensions per pseudonymised member:
+  Computes five independent dimensions per pseudonymised member (`M_<10hex>`):
   1. `maturity`: verified visits, active weeks, tenure, recency, evidence tier
   2. `social`: active recurring ties (30d decay, >=3 co-attendances), proto-dyads, latent ties,
      group peer-opportunity sessions, Ronald Burt structural constraint, and hub centrality
   3. `trajectory`: true median inter-visit interval, sample CV, cadence gap ratio, 30d vs 60d
      velocity delta, schedule diversification, and future-booking holiday immunity
-  4. `staff`: primary instructor and raw exclusivity ratio (when instructor column exists)
+  4. `staff`: primary host/instructor and raw exclusivity ratio (when host column exists)
+  5. `provenance`: direct membership/pack vs third-party aggregator (ClassPass, Wellhub, OTAs),
+     chronological third-party->direct conversion, direct-outreach rights block, and weekly
+     channel-disruption protection
 
 - **Layer 2 (Case Study 004 Community Positions + Honesty Guards):**
   1. **New entrant** — early-stage (1-2 visits, active); focus on room gravity.
@@ -76,16 +89,19 @@ METHODOLOGY_RESOURCE = """
   4. **Socially embedded** — active mature regular (>=6 visits, >=3 weeks, >=2 active ties);
      preserve routines and suppress unnecessary outreach.
   5. **Attendance drift** — established member showing cadence rupture or velocity collapse
-     (excluding future-booked holidays and benign schedule expansion).
+     (excluding future-booked holidays, benign schedule expansion, and channel disruptions).
   6. **At-risk anchor** — central community hub whose own attendance is drifting or absent.
-  - **Honesty Guard States:** `Dormant`, `No verified attendance`, `Insufficient data`.
+  - **Honesty Guard States:** `Dormant`, `No verified attendance`, `Insufficient data`
+    (including third-party aggregator pauses overlapping a verified channel disruption).
 
 ## Commercial Boundary
-- **Open-Source (`synq-mcp`, Apache 2.0):** Read-only diagnosis, 6-position mapping,
-  capacity/onboarding audit, instructor dependency, scenario modelling, and RCT power sizing.
-- **Commercial SYNQ (Consultancy / Pro Licence):** Human-led FDE onboarding & SOP sprints,
-  automated familiarity routing, 7-gate privacy/eligibility orchestration, V3 vertical
-  calibration, and pre-registered causal pilot measurement.
+- **Open-Source (`synq-mcp`, Apache 2.0, £0 forever):** 10 local tools — full diagnosis,
+  universal aggregator & channel-disruption guard, Room Gravity landing pads & schedule fixes,
+  capped weekly operator floor brief, period-over-period progress tracking, financial scenario
+  modelling, and RCT power sizing.
+- **Commercial SYNQ (FDE Sprints / Pro Licence):** Hands-on 2-4 week FDE rollout, live
+  bidirectional PMS/CRM sync, real-time forward-roster Familiarity Routing, 7-gate automated
+  brand-safe dispatch, V3 vertical calibration, and pre-registered causal pilot attribution.
 """.strip()
 
 
@@ -224,11 +240,15 @@ def create_server(
             "source_kind": source_kind,
             "column_mapping_used": ds.column_mapping_used,
             "audit": ds.audit_summary(),
+            "channel_health": graph.get("channel_health"),
             "local_lookup_export": local_lookup_written,
             "next_recommended_tools": [
+                "generate_weekly_operator_brief",
+                "identify_room_gravity_and_schedule_fixes",
                 "map_community_positions",
                 "audit_capacity_and_onboarding",
                 "analyze_instructor_dependency",
+                "compare_period_snapshots",
                 "model_growth_without_expansion",
                 "size_causal_pilot",
             ],
@@ -280,6 +300,7 @@ def create_server(
                     "not verified friendships or psychological belonging."
                 ),
             },
+            "channel_health": sess.graph.get("channel_health"),
         }
         if include_members:
             out["filtered_member_count"] = len(assessments)
@@ -385,9 +406,98 @@ def create_server(
         )
         return json.dumps({"dataset_id": dataset_id or "active", **res}, indent=2)
 
+    @mcp.tool()
+    def generate_weekly_operator_brief(
+        dataset_id: str = "active",
+        max_actions: int = 15,
+        default_capacity: Optional[int] = None,
+    ) -> str:
+        """
+        Generate a capped, brand-safe weekly floor action brief prioritised across:
+        (1) At-risk anchor hubs, (2) New entrants matched to top Room Gravity landing-pad slots,
+        (3) Attendance drift regulars, and (4) Socially isolated / single-host dependent regulars.
+
+        Hard guards automatically suppress Socially embedded regulars, future-booked holidays,
+        third-party aggregator visitors (ClassPass/Wellhub/OTAs), and channel-disruption pauses.
+        """
+        sess = _get_session(dataset_id)
+        res = _generate_weekly_operator_brief(
+            sess.dataset,
+            sess.states,
+            sess.summary,
+            sess.graph,
+            max_actions=max_actions,
+            default_capacity=default_capacity,
+        )
+        return json.dumps({"dataset_id": dataset_id, **res}, indent=2)
+
+    @mcp.tool()
+    def identify_room_gravity_and_schedule_fixes(
+        dataset_id: str = "active",
+        default_capacity: Optional[int] = None,
+        min_sessions: int = 3,
+    ) -> str:
+        """
+        Score recurring timetable/event slots by Room Gravity (regular density × tie density × open space)
+        to surface top Landing Pad slots for newcomers/isolated regulars, Visit-1 onboarding leakage slots,
+        chronic underutilised slots, and third-party aggregator-heavy conversion opportunities.
+        """
+        sess = _get_session(dataset_id)
+        res = _identify_room_gravity_and_schedule_fixes(
+            sess.dataset,
+            sess.states,
+            sess.summary,
+            default_capacity=default_capacity,
+            min_sessions=min_sessions,
+        )
+        return json.dumps({"dataset_id": dataset_id, **res}, indent=2)
+
+    @mcp.tool()
+    def compare_period_snapshots(
+        dataset_id: str = "active",
+        split_date_iso: Optional[str] = None,
+        baseline_dataset_id: Optional[str] = None,
+        default_capacity: Optional[int] = None,
+    ) -> str:
+        """
+        Track operational progress over time by comparing either two loaded datasets
+        (`baseline_dataset_id` vs `dataset_id`) OR splitting the active dataset chronologically
+        at `split_date_iso` (defaults to the observed window midpoint).
+        Reports utilisation, Visit-1->2 progression, Socially embedded share, drift/anchor counts,
+        third-party->direct conversion, and host dependency deltas (descriptive, not causal).
+        """
+        sess = _get_session(dataset_id)
+        base_sess = _get_session(baseline_dataset_id) if baseline_dataset_id else None
+        res = _compare_period_snapshots(
+            sess.dataset,
+            sess.states,
+            sess.summary,
+            sess.graph,
+            baseline_dataset=base_sess.dataset if base_sess else None,
+            baseline_states=base_sess.states if base_sess else None,
+            baseline_summary=base_sess.summary if base_sess else None,
+            baseline_graph=base_sess.graph if base_sess else None,
+            split_date_iso=split_date_iso,
+            default_capacity=default_capacity,
+        )
+        return json.dumps({"dataset_id": dataset_id, **res}, indent=2)
+
     # ------------------------------------------------------------------
     # Built-in MCP Prompts
     # ------------------------------------------------------------------
+
+    @mcp.prompt()
+    def run_monday_operator_brief(source: str = "demo") -> str:
+        """Produce a practical Monday morning retention & floor execution brief (15-minute routine)."""
+        return (
+            f"Prepare a practical Monday morning operator floor brief on source='{source}':\n"
+            f"1. Call `load_and_audit_bookings(source='{source}')` and flag any data-quality or channel-disruption alerts.\n"
+            f"2. Call `generate_weekly_operator_brief(max_actions=15)` to get the prioritised, brand-safe action queue.\n"
+            f"3. Call `identify_room_gravity_and_schedule_fixes()` to highlight top Landing Pad slots and Visit-1 leakage.\n"
+            f"4. Call `compare_period_snapshots()` to show recent trajectory vs prior period.\n"
+            f"Present a crisp 1-page Monday operating checklist with exact suppression counts, "
+            f"human hospitality cues (zero jargon, zero peer-naming), and timetable fixes."
+        )
 
     @mcp.prompt()
     def run_case_study_004_diagnosis(

@@ -28,15 +28,22 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 logger = logging.getLogger("synq_mcp.event_graph")
 
 DEFAULT_PSEUDO_SUBSTRINGS: Tuple[str, ...] = (
-    "classpass",
+    "classpass guest",
+    "classpass user",
+    "classpass member",
     "walk-in",
     "walk in",
     "testfirstname",
     "test account",
     "kiosk",
+    "anonymous guest",
 )
 DEFAULT_EXCLUDED_EMAIL_DOMAINS: Tuple[str, ...] = ()
-DEFAULT_EXCLUDED_EMAIL_EXACT: Tuple[str, ...] = ("classpass@classpass.com",)
+DEFAULT_EXCLUDED_EMAIL_EXACT: Tuple[str, ...] = (
+    "classpass@classpass.com",
+    "wellhub@wellhub.com",
+    "gympass@gympass.com",
+)
 
 
 class EvidenceClassification(str, Enum):
@@ -104,6 +111,7 @@ class CanonicalEvent:
     source_dataset: str = "generic"
     pass_id: Optional[str] = None
     pass_name: Optional[str] = None
+    booking_source: Optional[str] = None
     amount_paid: Optional[float] = None
     is_excluded: bool = False
     exclusion_reason: Optional[str] = None
@@ -134,6 +142,7 @@ class DatasetEvidenceAudit:
     instructor_ids_available: bool
     capacity_available: bool
     financial_ledger_available: bool
+    provenance_available: bool = False
     notes: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -154,6 +163,8 @@ def is_pseudo_or_staff_member(
     nm = (name or "").strip().lower()
     if em and em in excluded_emails:
         return "pseudo_aggregator_email"
+    if nm in {"classpass", "wellhub", "gympass", "guest", "walkin", "walk-in"}:
+        return f"pseudo_name:{nm}"
     for dom in excluded_domains:
         dom_clean = dom.strip().lower().lstrip("@")
         if dom_clean and (em.endswith(f"@{dom_clean}") or f"@{dom_clean}" in em):
@@ -240,6 +251,7 @@ class UniversalEventGraph:
         has_capacity = False
         has_amount = False
         has_verified_att = False
+        has_provenance = False
 
         # Compute member guest spots average if present (bulk guest proxy detection)
         guest_acc: Dict[str, List[float]] = defaultdict(list)
@@ -313,7 +325,13 @@ class UniversalEventGraph:
             if ev_class == EvidenceClassification.VERIFIED_ATTENDED.value:
                 has_verified_att = True
 
-            inst_id = ev.get("instructor_id") or ev.get("teacher_id") or ev.get("staff_id")
+            inst_id = (
+                ev.get("instructor_id")
+                or ev.get("host_id")
+                or ev.get("facilitator_id")
+                or ev.get("teacher_id")
+                or ev.get("staff_id")
+            )
             if inst_id and str(inst_id).strip().upper() not in {"", "UNKNOWN", "NONE", "NULL"}:
                 has_instructor = True
                 inst_clean: Optional[str] = str(inst_id).strip()
@@ -357,6 +375,13 @@ class UniversalEventGraph:
             else:
                 derived_kind = EventKind.ATTENDANCE.value
 
+            raw_pass = ev.get("pass_name") or ev.get("pass")
+            pass_clean = str(raw_pass).strip() if raw_pass is not None and str(raw_pass).strip() else None
+            raw_source = ev.get("booking_source") or ev.get("channel") or ev.get("source")
+            source_clean = str(raw_source).strip() if raw_source is not None and str(raw_source).strip() else None
+            if pass_clean or source_clean:
+                has_provenance = True
+
             ce = CanonicalEvent(
                 principal_id=pid_str,
                 session_id=sid_str,
@@ -378,7 +403,8 @@ class UniversalEventGraph:
                 evidence_classification=ev_class,
                 source_dataset=str(ev.get("source_dataset") or source_dataset),
                 pass_id=str(ev["pass_id"]) if ev.get("pass_id") is not None else None,
-                pass_name=str(ev.get("pass_name") or ev.get("pass")) if (ev.get("pass_name") or ev.get("pass")) else None,
+                pass_name=pass_clean,
+                booking_source=source_clean,
                 amount_paid=amt_val,
                 is_excluded=bool(excl),
                 exclusion_reason=excl,
@@ -448,6 +474,7 @@ class UniversalEventGraph:
             instructor_ids_available=has_instructor,
             capacity_available=has_capacity,
             financial_ledger_available=has_ledger,
+            provenance_available=has_provenance,
             notes=notes,
         )
         return out_dicts, audit

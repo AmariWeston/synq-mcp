@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synq-mcp"
-version = "0.1.0"
-description = "Open-source Experience & Relationship Intelligence diagnostic MCP server for Claude and ChatGPT."
+version = "0.2.0"
+description = "Open-source Experience & Relationship Intelligence operating system MCP server for membership and community businesses (Claude & ChatGPT)."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 authors = [
   { name = "SYNQ", email = "hello@app-synq.com" }
 ]
-keywords = ["mcp", "claude", "chatgpt", "retention", "network-analysis", "fitness", "hospitality", "analytics"]
+keywords = ["mcp", "claude", "chatgpt", "retention", "network-analysis", "membership", "community", "fitness", "clubs", "coworking", "hospitality", "analytics"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",

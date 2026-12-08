@@ -35,6 +35,9 @@ class TestMCPServerEndToEnd(unittest.TestCase):
                 "analyze_instructor_dependency",
                 "model_growth_without_expansion",
                 "size_causal_pilot",
+                "generate_weekly_operator_brief",
+                "identify_room_gravity_and_schedule_fixes",
+                "compare_period_snapshots",
             }
             self.assertEqual(tool_names, expected_tools)
 
@@ -42,7 +45,12 @@ class TestMCPServerEndToEnd(unittest.TestCase):
             prompt_names = {p.name for p in prompts}
             self.assertEqual(
                 prompt_names,
-                {"run_case_study_004_diagnosis", "board_capacity_audit", "design_causal_pilot"},
+                {
+                    "run_case_study_004_diagnosis",
+                    "board_capacity_audit",
+                    "design_causal_pilot",
+                    "run_monday_operator_brief",
+                },
             )
 
             resources = await server.list_resources()
@@ -115,9 +123,52 @@ class TestMCPServerEndToEnd(unittest.TestCase):
             )
             self.assertTrue(custom_pwr["is_powered"])
 
-            # Zero-PII assertion across ALL tool responses combined
-            combined_blob = json.dumps([inspect_res, load_res, pos_res, cap_res, inst_res, fin_res, pilot_res])
-            for forbidden in ("@example.invalid", "Taylor Duplicate", "Alex Carter", "DEMO_EMB_0_0", "DEMO_DUP_ACCOUNT_1"):
+            # 8. identify_room_gravity_and_schedule_fixes
+            grav_res = _extract_json(
+                await server.call_tool("identify_room_gravity_and_schedule_fixes", {})
+            )
+            self.assertGreater(grav_res["recurring_slots_analysed"], 0)
+            self.assertGreater(len(grav_res["top_landing_pad_slots"]), 0)
+
+            # 9. generate_weekly_operator_brief
+            brief_res = _extract_json(
+                await server.call_tool("generate_weekly_operator_brief", {"max_actions": 15})
+            )
+            self.assertLessEqual(brief_res["actions_returned"], 15)
+            self.assertGreater(brief_res["actions_returned"], 0)
+            self.assertGreater(brief_res["suppression_audit"]["socially_embedded_protected"], 0)
+            self.assertGreater(brief_res["suppression_audit"]["holiday_future_booking_protected"], 0)
+            # Zero Socially embedded members may ever enter weekly_actions
+            for act in brief_res["weekly_actions"]:
+                self.assertNotEqual(act["position"], "Socially embedded")
+
+            # 10. compare_period_snapshots (midpoint chronological split)
+            cmp_res = _extract_json(await server.call_tool("compare_period_snapshots", {}))
+            self.assertEqual(cmp_res["comparison_mode"], "chronological_split")
+            self.assertIn("avg_utilisation_pct", cmp_res["deltas"])
+            self.assertIn("NOT verified causal attribution", cmp_res["epistemic_guard"])
+
+            # Zero-PII assertion across ALL 10 tool responses combined
+            combined_blob = json.dumps([
+                inspect_res,
+                load_res,
+                pos_res,
+                cap_res,
+                inst_res,
+                fin_res,
+                pilot_res,
+                grav_res,
+                brief_res,
+                cmp_res,
+            ])
+            for forbidden in (
+                "@example.invalid",
+                "Taylor Duplicate",
+                "Alex Carter",
+                "DEMO_EMB_0_0",
+                "DEMO_DUP_ACCOUNT_1",
+                "DEMO_AGG_0",
+            ):
                 self.assertNotIn(forbidden, combined_blob, f"Raw synthetic PII/ID leaked into MCP response: {forbidden}")
 
         asyncio.run(_run())

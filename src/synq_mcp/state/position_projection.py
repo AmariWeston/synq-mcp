@@ -23,6 +23,10 @@ that partitions 100% of a venue's roster into:
       - instructor_dependent
       - benign_expansion_suppressed
       - holiday_future_booking_protected
+      - third_party_aggregator_only
+      - direct_outreach_blocked
+      - converted_from_third_party
+      - channel_disruption_suppressed
 
 Hard Prohibition Preserved:
   `may_claim_relationship_loss` is strictly False unless verified attendance
@@ -55,15 +59,15 @@ class CommunityPosition(str, Enum):
 
 
 RECOMMENDED_STANCE: Dict[CommunityPosition, str] = {
-    CommunityPosition.NEW_ENTRANT: "Room gravity: guide toward suitable established class communities.",
+    CommunityPosition.NEW_ENTRANT: "Room gravity: guide toward suitable established recurring sessions or groups.",
     CommunityPosition.SOCIALLY_ISOLATED: "Familiarity routing: create recurring peer encounter opportunities.",
     CommunityPosition.EMERGING_CONNECTIONS: "Consolidate familiar-peer exposure into durable recurring ties.",
     CommunityPosition.SOCIALLY_EMBEDDED: "Preserve established routines; suppress unnecessary intervention.",
     CommunityPosition.ATTENDANCE_DRIFT: "Re-embedding: reconnect with familiar people, slots, and routines.",
-    CommunityPosition.AT_RISK_ANCHOR: "Targeted staff-led retention outreach to protect central community hub.",
+    CommunityPosition.AT_RISK_ANCHOR: "Targeted host/staff-led retention outreach to protect central community hub.",
     CommunityPosition.DORMANT: "Dormant historical member; reactivation only (do not claim active tie loss).",
     CommunityPosition.NO_VERIFIED_ATTENDANCE: "No verified physical attendance; behavioural claims suppressed.",
-    CommunityPosition.INSUFFICIENT_DATA: "Insufficient or unreliable source data; automated claims suppressed.",
+    CommunityPosition.INSUFFICIENT_DATA: "Insufficient, unverified, or channel-disrupted source data; automated claims suppressed.",
 }
 
 
@@ -90,6 +94,7 @@ class PositionAssessment:
     position: CommunityPosition
     recommended_stance: str
     may_claim_relationship_loss: bool
+    direct_outreach_blocked: bool = False
     secondary_flags: List[str] = field(default_factory=list)
     reason: str = ""
     orthogonal_state: Optional[OrthogonalMemberState] = None
@@ -100,6 +105,7 @@ class PositionAssessment:
             "position": self.position.value,
             "recommended_stance": self.recommended_stance,
             "may_claim_relationship_loss": self.may_claim_relationship_loss,
+            "direct_outreach_blocked": self.direct_outreach_blocked,
             "secondary_flags": list(self.secondary_flags),
             "reason": self.reason,
         }
@@ -146,6 +152,7 @@ def project_member_position(
     s = state.social
     t = state.trajectory
     st = state.staff
+    p = state.provenance
 
     # Secondary flags preserved orthogonally regardless of primary bucket
     flags: List[str] = []
@@ -157,6 +164,15 @@ def project_member_position(
         flags.append("benign_expansion_suppressed")
     if t.has_future_booking:
         flags.append("holiday_future_booking_protected")
+    if p.available:
+        if p.source_classification == "Third-party":
+            flags.append("third_party_aggregator_only")
+        if p.direct_outreach_blocked:
+            flags.append("direct_outreach_blocked")
+        if p.converted_from_third_party:
+            flags.append("converted_from_third_party")
+        if p.channel_disruption_exposed:
+            flags.append("channel_disruption_suppressed")
     if (
         m.recent_60d_visits >= cfg.unanchored_priority_min_60d_visits
         and (t.interval_cv is not None and t.interval_cv <= cfg.unanchored_priority_max_cv)
@@ -171,14 +187,27 @@ def project_member_position(
         and m.verified_attended_visits >= cfg.min_embedded_visits
         and m.distinct_active_weeks >= cfg.min_embedded_active_weeks
         and s.established_ties >= cfg.min_embedded_active_ties
+        and not (p.available and p.channel_disruption_exposed)
     )
+    outreach_blocked = bool(p.available and p.direct_outreach_blocked)
 
     def _make(pos: CommunityPosition, reason: str) -> PositionAssessment:
+        stance = RECOMMENDED_STANCE[pos]
+        if outreach_blocked and pos not in {
+            CommunityPosition.INSUFFICIENT_DATA,
+            CommunityPosition.NO_VERIFIED_ATTENDANCE,
+            CommunityPosition.DORMANT,
+        }:
+            stance = (
+                f"{stance} [Direct outreach blocked: {p.outreach_block_reason or 'third-party/non-direct provenance'}; "
+                f"in-person welcome or compliant on-site direct offer only.]"
+            )
         return PositionAssessment(
             member_id=state.member_id,
             position=pos,
-            recommended_stance=RECOMMENDED_STANCE[pos],
+            recommended_stance=stance,
             may_claim_relationship_loss=may_claim_rel_loss,
+            direct_outreach_blocked=outreach_blocked,
             secondary_flags=flags,
             reason=reason,
             orthogonal_state=state,
@@ -221,6 +250,23 @@ def project_member_position(
     #    stays Socially embedded with secondary flag `dyad_tie_rupture` instead of false-alarming the whole cluster.
     is_extended_absence = days_away > cfg.active_recency_days and not t.has_future_booking
     hub_network_collapsed = s.has_dyad_tie_rupture and s.active_ties <= 1 and s.ruptured_dyad_count >= 2
+    would_flag_drift_or_anchor = bool(
+        (s.is_hub and (t.is_cadence_drifting or is_extended_absence or hub_network_collapsed))
+        or (
+            m.effective_visits >= cfg.min_established_visits
+            and m.distinct_active_weeks >= cfg.min_established_active_weeks
+            and (t.is_cadence_drifting or is_extended_absence)
+        )
+    )
+    if p.available and p.channel_disruption_exposed and would_flag_drift_or_anchor:
+        return _make(
+            CommunityPosition.INSUFFICIENT_DATA,
+            (
+                f"Third-party aggregator attendance pause ({days_away:.0f}d) coincides with a verified "
+                f"aggregator channel disruption; individual drift/churn claim suppressed under channel-health guard."
+            ),
+        )
+
     if s.is_hub and (t.is_cadence_drifting or is_extended_absence or hub_network_collapsed):
         triggers = []
         if t.is_cadence_drifting:

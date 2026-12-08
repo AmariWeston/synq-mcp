@@ -110,6 +110,8 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
         status: str = "attended",
         email_override: str | None = None,
         name_override: str | None = None,
+        pass_name: str = "Monthly Unlimited Membership",
+        booking_source: str = "Direct App",
     ) -> bool:
         mset = sess["members"]
         if member_id in mset or len(mset) >= CAPACITY:
@@ -126,6 +128,8 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
             "booked_at": booked_dt.isoformat(),
             "instructor_id": sess["instructor_id"],
             "class_type": sess["class_type"],
+            "pass_name": pass_name,
+            "booking_source": booking_source,
             "status": status,
             "capacity": CAPACITY,
             "venue_id": "demo_studio_01",
@@ -231,7 +235,12 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
         visits = 1 if n_i % 2 == 0 else 2
         for v in range(visits):
             if recent_18d:
-                book(mid, recent_18d[(n_i * 5 + v * 7) % len(recent_18d)])
+                book(
+                    mid,
+                    recent_18d[(n_i * 5 + v * 7) % len(recent_18d)],
+                    pass_name="Intro 3-Pack",
+                    booking_source="Direct Web",
+                )
 
     # 8. Dormant Historical Members (18 members last seen 100-175 days ago; half Instructor_A devotees)
     old_sessions = [s for s in past_sessions if 100 <= (AS_OF - s["dt"]).days <= 175]
@@ -251,7 +260,42 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
                 book(mid, s)
         book(mid, by_slot[slot_p][-1])
 
-    # 10. Add 2 synthetic duplicate accounts (same synthetic email on two IDs) in recent sessions with open spots
+    # 10. Third-party aggregator visitors (ClassPass & Wellhub):
+    #     - 12 pure third-party visitors who attended steadily until 24d ago, then
+    #       experienced a simulated aggregator inventory drop in the last 3 weeks
+    #       (while direct members stayed steady) so channel-disruption guards fire cleanly.
+    #     - 3 third-party visitors who converted to Direct Membership mid-window.
+    agg_slots = [2, 5, 11, 14]
+    agg_candidates_early = [
+        s for s in past_sessions
+        if int(s["slot_idx"]) in agg_slots and 24 <= (AS_OF - s["dt"]).days <= 165
+    ]
+    for ag_i in range(12):
+        mid = f"DEMO_AGG_{ag_i}"
+        src = "ClassPass" if ag_i < 9 else "Wellhub"
+        p_label = "ClassPass Drop-In" if ag_i < 9 else "Wellhub Partner Visit"
+        for k in range(10):
+            if agg_candidates_early:
+                s = agg_candidates_early[(ag_i * 5 + k * 7) % len(agg_candidates_early)]
+                book(mid, s, pass_name=p_label, booking_source=src)
+
+    # 3 converted third-party -> direct members
+    agg_recent_21d = [
+        s for s in past_sessions
+        if int(s["slot_idx"]) in offpeak_slots and 1 <= (AS_OF - s["dt"]).days <= 21
+    ]
+    for cv_i in range(3):
+        mid = f"DEMO_AGG_CONV_{cv_i}"
+        for k in range(3):
+            if agg_candidates_early:
+                s = agg_candidates_early[(cv_i * 11 + k * 4) % len(agg_candidates_early)]
+                book(mid, s, pass_name="ClassPass Drop-In", booking_source="ClassPass")
+        for k in range(3):
+            if agg_recent_21d:
+                s = agg_recent_21d[(cv_i * 3 + k * 5) % len(agg_recent_21d)]
+                book(mid, s, pass_name="Monthly Unlimited Membership", booking_source="Direct App")
+
+    # 11. Add 2 synthetic duplicate accounts (same synthetic email on two IDs) in recent sessions with open spots
     open_recent = [s for s in reversed(past_sessions) if len(s["members"]) < CAPACITY]
     if len(open_recent) >= 2:
         book(
@@ -259,15 +303,19 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
             open_recent[0],
             email_override="demo.duplicate.one@example.invalid",
             name_override="Taylor Duplicate",
+            pass_name="10-Class Pack",
+            booking_source="Direct Web",
         )
         book(
             "DEMO_DUP_ACCOUNT_2",
             open_recent[1],
             email_override="demo.duplicate.one@example.invalid",
             name_override="Taylor Duplicate",
+            pass_name="10-Class Pack",
+            booking_source="Direct Web",
         )
 
-    # 11. Realistic cancellations (~3%) so cancellation audit sees live status variance
+    # 12. Realistic cancellations (~3%) so cancellation audit sees live status variance
     for c_i in range(25):
         s = past_sessions[(c_i * 19) % len(past_sessions)]
         sdt: datetime = s["dt"]  # type: ignore[assignment]
@@ -281,6 +329,8 @@ def generate_demo_rows(seed: int = 202604) -> List[Dict[str, object]]:
             "booked_at": (sdt - timedelta(days=4)).isoformat(),
             "instructor_id": s["instructor_id"],
             "class_type": s["class_type"],
+            "pass_name": "Monthly Unlimited Membership",
+            "booking_source": "Direct App",
             "status": "cancelled",
             "capacity": CAPACITY,
             "venue_id": "demo_studio_01",
@@ -302,6 +352,8 @@ def write_demo_csv(output_path: Path | None = None) -> Path:
         "booked_at",
         "instructor_id",
         "class_type",
+        "pass_name",
+        "booking_source",
         "status",
         "capacity",
         "venue_id",

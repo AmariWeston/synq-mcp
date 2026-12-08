@@ -8,7 +8,8 @@ definitions of "persistent tie", "isolated", and "cadence drift":
   1. MaturityState       — verified visits, active weeks, tenure, recency, evidence tier
   2. SocialState         — UGE active/proto/latent ties, peer opportunities, Burt constraint, hub status
   3. TrajectoryState     — true median interval, sample CV, gap ratio, velocity delta, holiday immunity
-  4. StaffAttachmentState — primary instructor & raw exclusivity ratio (optional)
+  4. StaffAttachmentState — primary instructor/host & raw exclusivity ratio (optional)
+  5. ProvenanceState     — direct vs third-party aggregator channel, outreach rights, disruption exposure
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from synq_mcp.core.graph_engine import (
     _fast_median,
 )
 from synq_mcp.core.loyalty import DEFAULT_EXCLUSIVE_THRESHOLD, DEFAULT_MIN_VISITS_FLOOR, exclusivity_ratio, is_exclusive_loyalist
+from synq_mcp.core.provenance import analyze_dataset_provenance
 from synq_mcp.core.structural_network import compute_structural_network_intelligence
 from synq_mcp.data.dataset import BookingDataset
 
@@ -126,6 +128,23 @@ class StaffAttachmentState:
 
 
 @dataclass
+class ProvenanceState:
+    available: bool = False
+    source_classification: str = "Unknown"  # Direct | Third-party | Mixed | Complimentary | Unknown
+    latest_origin: str = "UNKNOWN"
+    dominant_origin: str = "UNKNOWN"
+    direct_visits: int = 0
+    third_party_visits: int = 0
+    converted_from_third_party: bool = False
+    direct_outreach_blocked: bool = False
+    outreach_block_reason: Optional[str] = None
+    channel_disruption_exposed: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
 class OrthogonalMemberState:
     """Single canonical Layer-1 state record per pseudonymised member token."""
     member_id: str
@@ -134,6 +153,7 @@ class OrthogonalMemberState:
     social: SocialState
     trajectory: TrajectoryState
     staff: StaffAttachmentState
+    provenance: ProvenanceState = field(default_factory=ProvenanceState)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -143,6 +163,7 @@ class OrthogonalMemberState:
             "social": self.social.to_dict(),
             "trajectory": self.trajectory.to_dict(),
             "staff": self.staff.to_dict(),
+            "provenance": self.provenance.to_dict(),
         }
 
 
@@ -187,6 +208,10 @@ class MemberStateEngine:
             compute_structural_metrics=True,
             context_policy=context_policy,
         )
+
+        # 1b. Compute universal booking-source provenance & channel-disruption health
+        prov_map, channel_health = analyze_dataset_provenance(dataset.events, as_of=as_of)
+        graph["channel_health"] = channel_health.to_dict()
 
         # Also build established-ties adjacency (active + latent) so hub centrality
         # doesn't vanish the moment a central member starts drifting away!
@@ -468,6 +493,23 @@ class MemberStateEngine:
             else:
                 staff_state = StaffAttachmentState(available=False)
 
+            mp = prov_map.get(mid)
+            if channel_health.provenance_available and mp is not None:
+                prov_state = ProvenanceState(
+                    available=True,
+                    source_classification=mp.source_classification,
+                    latest_origin=mp.latest_origin,
+                    dominant_origin=mp.dominant_origin,
+                    direct_visits=mp.direct_visits,
+                    third_party_visits=mp.third_party_visits,
+                    converted_from_third_party=mp.converted_from_third_party,
+                    direct_outreach_blocked=mp.direct_outreach_blocked,
+                    outreach_block_reason=mp.outreach_block_reason,
+                    channel_disruption_exposed=mp.channel_disruption_exposed,
+                )
+            else:
+                prov_state = ProvenanceState(available=False)
+
             states[mid] = OrthogonalMemberState(
                 member_id=mid,
                 as_of=as_of.isoformat(),
@@ -475,6 +517,7 @@ class MemberStateEngine:
                 social=social,
                 trajectory=trajectory,
                 staff=staff_state,
+                provenance=prov_state,
             )
 
         return states, graph
